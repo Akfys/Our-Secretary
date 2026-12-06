@@ -1,0 +1,175 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e9f8e"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg">
+<title>Our Secretary</title>
+<style>
+:root{color-scheme:light;--bg:#f4f8fb;--card:#fff;--tx:#25324a;--mu:#6f7f95;--ac:#0e9f8e;--bd:#dfe8f0;--red:#e5484d;--amb:#f08c00}
+
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 calc(80px + env(safe-area-inset-bottom))}
+main{max-width:720px;margin:auto;padding:12px}h1{font-size:1.4rem;margin:.4em 0}h2{font-size:.95rem;color:var(--mu);text-transform:uppercase;letter-spacing:.05em;margin:1.2em 0 .4em}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin:6px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:6px 10px}
+button{cursor:pointer}button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button.s{padding:3px 8px;font-size:.85rem}
+.tag{font-size:.75rem;padding:1px 7px;border-radius:99px;border:1px solid var(--bd);color:var(--mu)}.od{color:var(--red);border-color:var(--red)}.risk{color:var(--amb);border-color:var(--amb)}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--bd);display:flex;justify-content:space-around;padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
+nav button{border:0;background:none;font-size:.8rem;color:var(--mu)}nav button.on{color:var(--ac);font-weight:700}
+#fab{position:fixed;right:16px;bottom:calc(70px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;font-size:1.6rem;padding:0}
+dialog{border:1px solid var(--bd);border-radius:14px;background:var(--card);color:var(--tx);width:min(92vw,440px)}dialog input,dialog select,dialog textarea{width:100%;margin:4px 0}
+#buzz{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:9}#buzz.on{display:flex}
+#buzz>div{background:var(--card);padding:20px;border-radius:16px;width:min(90vw,380px);animation:sh .4s 3}
+@keyframes sh{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+.sp0{border-left:4px solid #2f5d50}.sp1{border-left:4px solid #b9770e}.sp2{border-left:4px solid #8e44ad}.sp3{border-left:4px solid #2e86c1}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.week .d{min-height:70px;font-size:.7rem;padding:4px}
+</style></head><body><main id="app"><p>Loading…</p></main>
+<nav id="nav"></nav><button id="fab" class="p" title="Quick add">+</button>
+<div id="buzz"><div><h1>🔔 BUZZ!</h1><p id="bm"></p><div class="row" id="bb"></div></div></div>
+<dialog id="dlg"></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s),sb=supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY);
+const S={me:null,partner:null,spaces:[],tasks:[],buzzes:[],view:'today',space:null,err:null};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const day=d=>new Date(d).toISOString().slice(0,10),today=()=>day(Date.now()),add=(n)=>day(Date.now()+n*864e5);
+const open=t=>!['done','archived'].includes(t.status),nm=id=>id===S.me?.id?'You':(S.partner?.name||'Partner');
+const toast=m=>{S.err=m;render()};
+async function log(task_id,action){await sb.from('activity').insert({task_id,action})}
+
+/* ---------- auth (anonymous session + shared code) ---------- */
+async function boot(){
+ let{data:{session}}=await sb.auth.getSession();
+ if(!session){const r=await sb.auth.signInAnonymously();if(r.error){$('#app').innerHTML='<div class="card">Could not start: '+esc(r.error.message)+'<br>Enable anonymous sign-ins in Supabase (see README).</div>';return}session=r.data.session}
+ const{data:me}=await sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle();
+ if(!me)return joinUI();
+ S.me=me;await load();subscribeRT();registerSW();render();
+}
+function joinUI(){$('#nav').innerHTML='';$('#fab').style.display='none';$('#app').innerHTML=`<h1>Our Secretary</h1><div class="card"><p>Enter your name and the secret code you and your partner share. Same code on both phones = you are connected.</p><input id="jn" placeholder="Your name" style="width:100%"><input id="jc" placeholder="Shared secret code (6+ characters)" style="margin-top:6px;width:100%"><div class="row" style="margin-top:8px"><button class="p" id="jb">Enter</button></div><p id="ae" style="color:var(--red)"></p></div>`;
+ $('#jb').onclick=async()=>{const r=await sb.rpc('join_couple',{p_code:$('#jc').value.trim(),p_name:$('#jn').value.trim()});if(r.error)$('#ae').textContent=r.error.message;else boot()}}
+
+/* ---------- data ---------- */
+async function load(){
+ const[a,b,c,d]=await Promise.all([sb.from('spaces').select('*'),sb.from('tasks').select('*').order('due_at',{nullsFirst:false}),sb.from('buzzes').select('*').order('created_at',{ascending:false}).limit(50),sb.from('profiles').select('*').neq('id',S.me.id).maybeSingle()]);
+ if(a.error||b.error)return toast((a.error||b.error).message);
+ S.spaces=a.data;S.tasks=b.data;S.buzzes=c.data;S.partner=d.data;
+ if(!S.spaces.some(s=>s.owner_id===S.me.id)){await seed();return load()}
+ S.space=S.space||S.spaces[0].id;
+ // carry forward: overdue unfinished tasks that were planned earlier get a new work date, history kept in activity
+ for(const t of S.tasks.filter(t=>open(t)&&t.work_on&&t.work_on<today()&&t.owner_id===S.me.id)){await sb.from('tasks').update({work_on:today(),carried:t.carried+1}).eq('id',t.id);await log(t.id,'carried forward from '+t.work_on);t.work_on=today();t.carried++}
+ const q=S.buzzes.find(b=>b.to_id===S.me.id&&!b.ack);if(q)showBuzz(q)}
+async function seed(){const id=S.me.id,L=[{key:'me',label:'💼 '+S.me.name+"'s Work",owner_id:id,shared:true},{key:'personal',label:'🌿 Personal Life',owner_id:id}];if(!S.spaces.some(s=>s.key==='home'))L.unshift({key:'home',label:'🏠 Our Home',owner_id:id,shared:true});await sb.from('spaces').insert(L)}
+function subscribeRT(){sb.channel('rt').on('postgres_changes',{event:'*',schema:'public',table:'tasks'},async()=>{await load();render()}).on('postgres_changes',{event:'*',schema:'public',table:'buzzes'},async p=>{await load();render();if(p.eventType==='INSERT'&&p.new.to_id===S.me.id)showBuzz(p.new)}).subscribe()}
+
+/* ---------- secretary logic ---------- */
+function score(t){let s=t.priority===1?30:t.priority===2?15:5;if(t.due_at){const d=(new Date(t.due_at)-Date.now())/864e5;s+=d<0?50:d<1?35:d<3?20:d<7?8:0}
+ if(t.status==='doing')s+=5;if(t.work_on&&t.work_on<=today())s+=10;s+=t.carried*3;return s}
+const mine=t=>open(t)&&(t.assignee_id||t.owner_id)===S.me.id;
+const overdue=t=>open(t)&&t.due_at&&new Date(t.due_at)<new Date();
+function atRisk(t){if(!open(t)||!t.due_at||overdue(t))return false;const d=(new Date(t.due_at)-Date.now())/864e5;return d<=t.lead_days&&t.status==='todo'&&!(t.work_on&&t.work_on>today()===false&&t.work_on<=today()&&t.status!=='todo')}
+function overload(){const m={};S.tasks.filter(t=>open(t)&&t.due_at).forEach(t=>{const k=day(t.due_at)+'|'+(t.assignee_id||t.owner_id);m[k]=(m[k]||0)+1});return Object.entries(m).filter(([,n])=>n>=4).map(([k,n])=>({day:k.split('|')[0],who:k.split('|')[1],n}))}
+function conflicts(){const ev=S.tasks.filter(t=>open(t)&&t.due_at&&t.recurrence==='event'),o=[];ev.forEach((a,i)=>ev.slice(i+1).forEach(b=>{if(a.due_at===b.due_at&&(a.assignee_id||a.owner_id)===(b.assignee_id||b.owner_id))o.push([a,b])}));return o}
+function nextAction(){return S.tasks.filter(mine).sort((a,b)=>score(b)-score(a))[0]}
+
+/* ---------- actions ---------- */
+async function setStatus(id,status){const t=S.tasks.find(x=>x.id===id),p={status};if(status==='done'){p.done_at=new Date().toISOString();
+ if(t.recurrence&&t.recurrence!=='event'&&t.due_at){const n=1,step={daily:1,weekly:7,monthly:30}[t.recurrence]||7;await sb.from('tasks').insert({...strip(t),status:'todo',due_at:new Date(new Date(t.due_at).getTime()+step*864e5).toISOString()})}}
+ const r=await sb.from('tasks').update(p).eq('id',id);if(r.error)return toast(r.error.message);await log(id,'status → '+status);await load();render()}
+const strip=t=>{const{id,created_at,done_at,carried,...r}=t;return r};
+async function moveTomorrow(id){await sb.from('tasks').update({work_on:add(1)}).eq('id',id);await log(id,'moved to tomorrow');await load();render()}
+async function snooze(id){const t=S.tasks.find(x=>x.id===id);await sb.from('tasks').update({work_on:add(1),status:'todo'}).eq('id',id);await log(id,'snoozed');await load();render()}
+async function needHelp(id){const t=S.tasks.find(x=>x.id===id);if(!S.partner)return toast('Pair accounts first (see README)');await sb.from('tasks').update({status:'blocked'}).eq('id',id);await sendBuzz(S.partner.id,id,'Need help with: '+t.title);await log(id,'asked for help')}
+async function sendBuzz(to,task_id,message){const r=await sb.from('buzzes').insert({to_id:to,task_id,message});if(r.error)toast(r.error.message);else{toast('BUZZ sent ✓');await load()}}
+function showBuzz(b){const t=S.tasks.find(x=>x.id===b.task_id);$('#bm').textContent=(b.message||t?.title||'Your partner buzzed you')+(t?' — '+t.title:'');
+ $('#bb').innerHTML=[['done','✅ Done'],['working','🛠 Working on it'],['more_time','⏳ Need more time'],['help','🆘 Need help']].map(([k,l])=>`<button class="p s" data-a="${k}">${l}</button>`).join('');
+ $('#bb').onclick=async e=>{const a=e.target.dataset.a;if(!a)return;await sb.from('buzzes').update({ack:a,ack_at:new Date().toISOString()}).eq('id',b.id);
+  // Dismissal never completes a task: only the explicit 'Done' acknowledgement does, and it asks the task status explicitly
+  if(t){if(a==='done')await setStatus(t.id,'done');if(a==='working')await setStatus(t.id,'doing');if(a==='help')await sb.from('tasks').update({status:'blocked'}).eq('id',t.id);if(a==='more_time')await moveTomorrow(t.id)}
+  $('#buzz').classList.remove('on');await load();render()};
+ $('#buzz').classList.add('on');navigator.vibrate?.([200,100,200,100,400])}
+
+/* ---------- UI ---------- */
+function card(t,opts={}){const sp=S.spaces.findIndex(s=>s.id===t.space_id),od=overdue(t),rk=atRisk(t);
+ return`<div class="card sp${sp%4}"><div class="row"><div class="grow"><b>${esc(t.title)}</b> ${t.priority===1?'<span class="tag">high</span>':''}${od?'<span class="tag od">overdue</span>':''}${rk?'<span class="tag risk">at risk</span>':''}${t.carried?`<span class="tag">carried ×${t.carried}</span>`:''}<span class="tag">${t.status}</span><br><small style="color:var(--mu)">${t.due_at?'due '+new Date(t.due_at).toLocaleDateString():'no deadline'}${t.work_on?' · work '+t.work_on:''} · ${nm(t.assignee_id||t.owner_id)}${t.shared?' · shared':''}</small></div></div>
+ <div class="row" style="margin-top:6px"><button class="s p" data-do="done" data-id="${t.id}">Done</button><button class="s" data-do="doing" data-id="${t.id}">Start</button><button class="s" data-do="snooze" data-id="${t.id}">Snooze</button><button class="s" data-do="tmr" data-id="${t.id}">Tomorrow</button><button class="s" data-do="help" data-id="${t.id}">Need help</button>${S.partner&&(t.assignee_id||t.owner_id)!==S.me.id?`<button class="s" data-do="buzz" data-id="${t.id}">🔔 BUZZ</button>`:''}<select class="s" data-do="st" data-id="${t.id}"><option value="">Status…</option>${['todo','doing','waiting','blocked','done','archived'].map(x=>`<option>${x}</option>`).join('')}</select><button class="s" data-do="del" data-id="${t.id}">✕</button></div></div>`}
+const list=(a,e='Nothing here ✨')=>a.length?a.map(card).join(''):`<p style="color:var(--mu)">${e}</p>`;
+
+function briefing(kind){const my=S.tasks.filter(mine),t0=today(),done=S.tasks.filter(t=>t.done_at&&day(t.done_at)===t0&&(t.assignee_id||t.owner_id)===S.me.id);
+ const planned=my.filter(t=>t.work_on===t0||(t.due_at&&day(t.due_at)===t0)),od=my.filter(overdue),soon=my.filter(t=>t.due_at&&!overdue(t)&&new Date(t.due_at)-Date.now()<7*864e5),prep=my.filter(atRisk),blocked=my.filter(t=>['blocked','waiting'].includes(t.status)),tmr=my.filter(t=>t.work_on===add(1));
+ const sec=(h,a)=>`<h2>${h} (${a.length})</h2>${list(a)}`;
+ if(kind==='morning')return sec('Today',planned)+sec('Overdue',od)+sec('Deadlines next 7 days',soon)+sec('Start today for next week',prep);
+ if(kind==='midday')return sec('Done so far',done)+sec('Unfinished priorities',my.filter(t=>t.priority===1&&!done.includes(t)))+sec('Blockers',blocked)+`<h2>Do this next</h2>${nextAction()?card(nextAction()):'<p>Clear! 🎉</p>'}`;
+ return sec('Accomplished today',done)+sec('Unfinished',planned.filter(open))+sec('Tomorrow',tmr)+sec('Deadlines ahead',soon)+sec('Prepare now',prep)}
+function horizon(){return[1,3,7,14,30].map(n=>{const c=S.tasks.filter(t=>open(t)&&t.due_at&&new Date(t.due_at)-Date.now()<n*864e5&&new Date(t.due_at)>=Date.now()-864e5).length;return`<div class="card" style="flex:1;text-align:center;min-width:56px"><b>${c}</b><br><small>${n}d</small></div>`}).join('')}
+
+function render(){
+ $('#fab').style.display='';
+ const tabs=[['today','Today'],['spaces','Spaces'],['cal','Calendar'],['brief','Reports'],['more','More']];
+ $('#nav').innerHTML=tabs.map(([k,l])=>`<button class="${S.view===k?'on':''}" data-v="${k}">${l}</button>`).join('');
+ const v=S.view,my=S.tasks.filter(mine);let h=S.err?`<div class="card" style="border-color:var(--red)">${esc(S.err)} <button class="s" id="x">OK</button></div>`:'';
+ if(v==='today'){const n=nextAction(),ol=overload();
+  h+=`<h1>Hi ${esc(S.me.name)} 👋</h1><div class="row">${horizon()}</div>${n?`<h2>Next best action</h2>${card(n)}`:''}
+  ${ol.length?`<div class="card risk">⚠️ Overload: ${ol.map(o=>`${o.n} items due ${o.day} for ${nm(o.who)}`).join('; ')}</div>`:''}
+  ${conflicts().length?`<div class="card risk">⚠️ ${conflicts().length} scheduling conflict(s)</div>`:''}
+  <h2>Overdue</h2>${list(my.filter(overdue))}<h2>Today</h2>${list(my.filter(t=>!overdue(t)&&(t.work_on===today()||(t.due_at&&day(t.due_at)===today()))))}
+  <h2>Start preparing</h2>${list(my.filter(atRisk))}<h2>Waiting / blocked</h2>${list(my.filter(t=>['waiting','blocked'].includes(t.status)))}<h2>Inbox</h2>${list(my.filter(t=>!t.space_id||(!t.due_at&&!t.work_on&&t.status==='todo')).slice(0,5))}`}
+ if(v==='spaces'){h+=`<h1>Spaces</h1><div class="row">${S.spaces.map((s,i)=>`<button class="${S.space===s.id?'p':''}" data-sp="${s.id}">${esc(s.label)}</button>`).join('')}<button data-do="newsp">＋</button></div>`;
+  const ts=S.tasks.filter(t=>t.space_id===S.space&&!t.parent_id),prog=t=>{const k=S.tasks.filter(x=>x.parent_id===t.id);return k.length?` <span class="tag">${k.filter(x=>x.status==='done').length}/${k.length} subtasks</span>`:''};
+  h+=ts.length?ts.map(t=>card(t).replace('</b>',prog(t)+'</b>')+S.tasks.filter(x=>x.parent_id===t.id).map(x=>`<div style="margin-left:18px">${card(x)}</div>`).join('')).join(''):'<p style="color:var(--mu)">No tasks yet. Tap +.</p>'}
+ if(v==='cal'){const c=S.calView||'week';h+=`<h1>Shared calendar</h1><div class="row"><button data-cv="week" class="${c==='week'?'p':''}">Week</button><button data-cv="agenda" class="${c==='agenda'?'p':''}">Agenda</button><button data-cv="month" class="${c==='month'?'p':''}">Month</button></div>`;
+  const dated=S.tasks.filter(t=>open(t)&&t.due_at),mini=t=>`<div>${t.priority===1?'🔴':'•'} ${esc(t.title)} <small>${nm(t.assignee_id||t.owner_id)}</small></div>`;
+  if(c==='agenda')h+=Object.entries(dated.reduce((m,t)=>((m[day(t.due_at)]??=[]).push(t),m),{})).sort().map(([d,a])=>`<h2>${d}</h2>${a.map(card).join('')}`).join('')||'<p>Empty</p>';
+  else{const n=c==='week'?7:35,s=new Date();if(c==='week')s.setDate(s.getDate()-s.getDay());else{s.setDate(1);s.setDate(1-s.getDay())}
+   h+=`<div class="week" style="margin-top:8px">${Array.from({length:n},(_,i)=>{const d=day(s.getTime()+i*864e5);return`<div class="card d" style="${d===today()?'border-color:var(--ac)':''}"><b>${d.slice(8)}</b>${dated.filter(t=>day(t.due_at)===d).map(mini).join('')}</div>`}).join('')}</div>`}}
+ if(v==='brief'){const k=S.brief||(new Date().getHours()<11?'morning':new Date().getHours()<16?'midday':'evening');
+  h+=`<h1>Reports</h1><div class="row">${['morning','midday','evening'].map(x=>`<button data-b="${x}" class="${k===x?'p':''}">${x}</button>`).join('')}<button data-b="shared" class="${k==='shared'?'p':''}">shared</button><button data-b="weekly" class="${k==='weekly'?'p':''}">weekly/Sunday</button></div>`;
+  if(k==='shared'){const all=S.tasks.filter(t=>open(t)&&t.shared);h+=`<h2>Shared open (${all.length})</h2>${list(all)}<h2>Overdue (both)</h2>${list(S.tasks.filter(overdue))}`}
+  else if(k==='weekly'){const w=S.tasks.filter(t=>t.done_at&&Date.now()-new Date(t.done_at)<7*864e5);h+=`<h2>Done this week (${w.length})</h2>${w.map(t=>`<div class="card">${esc(t.title)} <small>${nm(t.assignee_id||t.owner_id)}</small></div>`).join('')}<h2>Still open & carried</h2>${list(S.tasks.filter(t=>open(t)&&t.carried>0))}<h2>Plan next week together</h2>${list(S.tasks.filter(t=>open(t)&&t.shared))}`}
+  else h+=briefing(k)}
+ if(v==='more'){const bz=S.buzzes.slice(0,10);h+=`<h1>More</h1>
+  <div class="card"><b>Search</b><input id="q" placeholder="Search tasks…" style="width:100%"><div id="qr"></div></div>
+  <div class="card"><b>Notifications</b><br><button class="p s" id="pn">Enable push on this device</button> <button class="s" id="tp">Send test BUZZ to partner</button></div>
+  <div class="card"><b>Insistence & quiet hours</b><div class="row"><select id="ins">${['gentle','persistent','insistent'].map(x=>`<option ${S.me.insistence===x?'selected':''}>${x}</option>`).join('')}</select><input type="time" id="qs" value="${(S.me.quiet_start||'22:00').slice(0,5)}"><input type="time" id="qe" value="${(S.me.quiet_end||'08:00').slice(0,5)}"><button class="s p" id="sv">Save</button></div></div>
+  <div class="card"><b>Recent BUZZes</b>${bz.map(b=>`<div><small>${nm(b.from_id)} → ${nm(b.to_id)}: ${esc(b.message||'')} ${b.ack?'· '+b.ack:'· pending'}</small></div>`).join('')||' —'}</div>
+  <div class="card"><b>Backup</b><br><button class="s" id="ex">Export JSON</button> <button class="s" id="so">Leave this device</button></div>`}
+ $('#app').innerHTML=h}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{const d=e.target.dataset;if(e.target.id==='x'){S.err=null;return render()}
+ if(d.v){S.view=d.v;render()}if(d.sp){S.space=d.sp;render()}if(d.cv){S.calView=d.cv;render()}if(d.b){S.brief=d.b;render()}
+ if(d.do&&d.do!=='st'){const id=d.id;({done:()=>setStatus(id,'done'),doing:()=>setStatus(id,'doing'),snooze:()=>snooze(id),tmr:()=>moveTomorrow(id),help:()=>needHelp(id),
+  buzz:()=>sendBuzz(S.partner.id,id,'BUZZ: '+S.tasks.find(t=>t.id===id).title),
+  del:async()=>{if(confirm('Delete task?')){await sb.from('tasks').delete().eq('id',id);await load();render()}},
+  newsp:async()=>{const l=prompt('Space name');if(l){await sb.from('spaces').insert({key:l,label:l,owner_id:S.me.id,shared:confirm('Shared with partner?')});await load();render()}}})[d.do]?.()}
+ const i=e.target.id;
+ if(i==='fab')quickAdd();
+ if(i==='pn')enablePush();
+ if(i==='tp'){S.partner?sendBuzz(S.partner.id,null,'Test BUZZ from '+S.me.name):toast('Pair accounts first')}
+ if(i==='sv'){await sb.from('profiles').update({insistence:$('#ins').value,quiet_start:$('#qs').value,quiet_end:$('#qe').value}).eq('id',S.me.id);S.me={...S.me,insistence:$('#ins').value,quiet_start:$('#qs').value,quiet_end:$('#qe').value};toast('Saved')}
+ if(i==='ex'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({spaces:S.spaces,tasks:S.tasks,buzzes:S.buzzes},null,2)],{type:'application/json'}));a.download='backup-'+today()+'.json';a.click()}
+ if(i==='so'){await sb.auth.signOut();location.reload()}});
+document.addEventListener('change',async e=>{if(e.target.dataset.do==='st'&&e.target.value)setStatus(e.target.dataset.id,e.target.value)});
+document.addEventListener('input',e=>{if(e.target.id==='q'){const q=e.target.value.toLowerCase();$('#qr').innerHTML=q?list(S.tasks.filter(t=>(t.title+' '+(t.notes||'')).toLowerCase().includes(q))):''}});
+
+function quickAdd(){const dl=$('#dlg');dl.innerHTML=`<form method="dialog"><h3>Quick add</h3><input id="nt" placeholder="What needs doing?" required autofocus>
+ <select id="ns">${S.spaces.map(s=>`<option value="${s.id}" ${s.id===S.space?'selected':''}>${esc(s.label)}</option>`).join('')}</select>
+ <select id="np"><option value="">Parent task (optional)</option>${S.tasks.filter(t=>!t.parent_id&&open(t)).map(t=>`<option value="${t.id}">${esc(t.title)}</option>`).join('')}</select>
+ <div class="row"><select id="npr"><option value="1">High</option><option value="2" selected>Normal</option><option value="3">Low</option></select>
+ <select id="nas"><option value="${S.me.id}">${esc(S.me.name)}</option>${S.partner?`<option value="${S.partner.id}">${esc(S.partner.name)}</option>`:''}</select></div>
+ <label>Deadline <input id="nd" type="datetime-local"></label><label>Work on <input id="nw" type="date"></label>
+ <div class="row"><label>Prep days before <input id="nl" type="number" value="3" min="0" style="width:70px"></label>
+ <select id="nr"><option value="">No repeat</option><option>daily</option><option>weekly</option><option>monthly</option><option value="event">Calendar event</option></select></div>
+ <textarea id="nn" placeholder="Notes"></textarea><label><input type="checkbox" id="nsh" style="width:auto"> Shared with partner</label>
+ <div class="row" style="margin-top:8px"><button class="p" id="ok" value="ok">Add</button><button value="x">Cancel</button></div></form>`;dl.showModal();
+ $('#ok').onclick=async ev=>{ev.preventDefault();const t=$('#nt').value.trim();if(!t)return;const nd=$('#nd').value;
+  const r=await sb.from('tasks').insert({title:t,space_id:$('#ns').value,parent_id:$('#np').value||null,priority:+$('#npr').value,assignee_id:$('#nas').value,due_at:nd?new Date(nd).toISOString():null,work_on:$('#nw').value||null,lead_days:+$('#nl').value,recurrence:$('#nr').value||null,notes:$('#nn').value,shared:$('#nsh').checked||S.spaces.find(s=>s.id===$('#ns').value)?.shared});
+  dl.close();if(r.error)toast(r.error.message);else{await log(null,'created '+t);await load();render()}}}
+
+/* ---------- push / PWA ---------- */
+async function registerSW(){if('serviceWorker'in navigator)try{await navigator.serviceWorker.register('sw.js')}catch(e){console.warn(e)}}
+async function enablePush(){try{if(!('PushManager'in window))return toast('Push not supported. On iOS: Add to Home Screen first.');
+ if(await Notification.requestPermission()!=='granted')return toast('Permission denied');
+ const reg=await navigator.serviceWorker.ready,k=CFG.VAPID_PUBLIC.replace(/-/g,'+').replace(/_/g,'/'),raw=atob(k+'='.repeat((4-k.length%4)%4));
+ const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw,c=>c.charCodeAt(0))});
+ const r=await sb.from('push_subs').upsert({endpoint:sub.endpoint,sub:sub.toJSON()});toast(r.error?r.error.message:'Push enabled ✓')}catch(e){toast(e.message)}}
+boot();
+</script></body></html>
