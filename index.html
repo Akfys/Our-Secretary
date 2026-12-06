@@ -37,20 +37,22 @@ const toast=m=>{S.err=m;render()};
 async function log(task_id,action){await sb.from('activity').insert({task_id,action})}
 
 /* ---------- auth (anonymous session + shared code) ---------- */
-async function boot(){
+async function boot0(){
  let{data:{session}}=await sb.auth.getSession();
  if(!session){const r=await sb.auth.signInAnonymously();if(r.error){$('#app').innerHTML='<div class="card">Could not start: '+esc(r.error.message)+'<br>Enable anonymous sign-ins in Supabase (see README).</div>';return}session=r.data.session}
  const{data:me}=await sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle();
  if(!me)return joinUI();
  S.me=me;await load();subscribeRT();registerSW();render();
 }
+async function boot(){try{await boot0()}catch(e){fatal(e)}}
+function fatal(e){$('#nav').innerHTML='';$('#app').innerHTML='<div class="card" style="border-color:var(--red)"><b>Error</b><br>'+esc(e&&e.message||e)+'</div>'}
 function joinUI(){$('#nav').innerHTML='';$('#fab').style.display='none';$('#app').innerHTML=`<h1>Our Secretary</h1><div class="card"><p>Enter your name and the secret code you and your partner share. Same code on both phones = you are connected.</p><input id="jn" placeholder="Your name" style="width:100%"><input id="jc" placeholder="Shared secret code (6+ characters)" style="margin-top:6px;width:100%"><div class="row" style="margin-top:8px"><button class="p" id="jb">Enter</button></div><p id="ae" style="color:var(--red)"></p></div>`;
  $('#jb').onclick=async()=>{const r=await sb.rpc('join_couple',{p_code:$('#jc').value.trim(),p_name:$('#jn').value.trim()});if(r.error)$('#ae').textContent=r.error.message;else boot()}}
 
 /* ---------- data ---------- */
 async function load(){
  const[a,b,c,d]=await Promise.all([sb.from('spaces').select('*'),sb.from('tasks').select('*').order('due_at',{nullsFirst:false}),sb.from('buzzes').select('*').order('created_at',{ascending:false}).limit(50),sb.from('profiles').select('*').neq('id',S.me.id).maybeSingle()]);
- if(a.error||b.error)return toast((a.error||b.error).message);
+ const er=a.error||b.error||c.error||d.error;if(er)return toast(er.message);
  S.spaces=a.data;S.tasks=b.data;S.buzzes=c.data;S.partner=d.data;
  if(!S.spaces.some(s=>s.owner_id===S.me.id)){await seed();return load()}
  S.space=S.space||S.spaces[0].id;
@@ -171,5 +173,6 @@ async function enablePush(){try{if(!('PushManager'in window))return toast('Push 
  const reg=await navigator.serviceWorker.ready,k=CFG.VAPID_PUBLIC.replace(/-/g,'+').replace(/_/g,'/'),raw=atob(k+'='.repeat((4-k.length%4)%4));
  const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw,c=>c.charCodeAt(0))});
  const r=await sb.from('push_subs').upsert({endpoint:sub.endpoint,sub:sub.toJSON()});toast(r.error?r.error.message:'Push enabled ✓')}catch(e){toast(e.message)}}
+addEventListener('error',e=>fatal(e.error||e.message));addEventListener('unhandledrejection',e=>fatal(e.reason));
 boot();
 </script></body></html>
