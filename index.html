@@ -40,14 +40,15 @@ async function log(task_id,action){await sb.from('activity').insert({task_id,act
 async function boot0(){
  let{data:{session}}=await sb.auth.getSession();
  if(!session){const r=await sb.auth.signInAnonymously();if(r.error){$('#app').innerHTML='<div class="card">Could not start: '+esc(r.error.message)+'<br>Enable anonymous sign-ins in Supabase (see README).</div>';return}session=r.data.session}
- const{data:me}=await sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle();
+ const{data:me,error:pe}=await sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle();
+ if(pe)throw new Error('Reading profile failed: '+pe.message);
  if(!me)return joinUI();
  S.me=me;await load();subscribeRT();registerSW();render();
 }
 async function boot(){try{await boot0()}catch(e){fatal(e)}}
 function fatal(e){$('#nav').innerHTML='';$('#app').innerHTML='<div class="card" style="border-color:var(--red)"><b>Error</b><br>'+esc(e&&e.message||e)+'</div>'}
 function joinUI(){$('#nav').innerHTML='';$('#fab').style.display='none';$('#app').innerHTML=`<h1>Our Secretary</h1><div class="card"><p>Enter your name and the secret code you and your partner share. Same code on both phones = you are connected.</p><input id="jn" placeholder="Your name" style="width:100%"><input id="jc" placeholder="Shared secret code (6+ characters)" style="margin-top:6px;width:100%"><div class="row" style="margin-top:8px"><button class="p" id="jb">Enter</button></div><p id="ae" style="color:var(--red)"></p></div>`;
- $('#jb').onclick=async()=>{const r=await sb.rpc('join_couple',{p_code:$('#jc').value.trim(),p_name:$('#jn').value.trim()});if(r.error)$('#ae').textContent=r.error.message;else boot()}}
+ $('#jb').onclick=async()=>{const r=await sb.rpc('join_couple',{p_code:$('#jc').value.trim(),p_name:$('#jn').value.trim()});if(r.error)return $('#ae').textContent='Join failed: '+r.error.message;$('#ae').style.color='var(--ac)';$('#ae').textContent='Joined, loading…';await boot();if($('#jb'))$('#ae').textContent='Joined, but the app could not load your profile. Reload the page and enter the same name and code again.'}}
 
 /* ---------- data ---------- */
 async function load(){
