@@ -1,1 +1,1 @@
-window.CFG={SUPABASE_URL:"https://hpxjrpowamxsqdshtnat.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_QHxO9OvpMjMTll3i5mMaRA_j49Fhru1",VAPID_PUBLIC:"YOUR-VAPID-PUBLIC-KEY"};
+window.CFG={SUPABASE_URL:"https://hpxjrpowamxsqdshtnat.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_QHxO9OvpMjMTll3i5mMaRA_j49Fhru1",VAPID_PUBLIC:"BHcRfaYug8fXr8eM4dvONBZm9GdarEjh48TU1N1ZYkS-6Qi6ckxg1CGwIxN3Jxsys0Mwobi32-GgxwbTODMKrg0"};
