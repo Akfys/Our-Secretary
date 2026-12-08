@@ -27,7 +27,8 @@ dialog{border:1px solid var(--bd);border-radius:14px;background:var(--card);colo
 
 /* ---------- notes, command, nav ---------- */
 nav button{flex:1;min-width:0;padding:6px 0}
-@media(min-width:900px){nav button{flex:none}}
+nav button::before{display:block;font-size:1.2rem;line-height:1.2}nav [data-v=today]::before{content:'🏠'}nav [data-v=tasks]::before{content:'✅'}nav [data-v=lists]::before{content:'🛒'}nav [data-v=notes]::before{content:'📌'}nav [data-v=cal]::before{content:'📅'}nav [data-v=brief]::before{content:'💞'}nav [data-v=more]::before{content:'⚙️'}
+@media(min-width:900px){nav button{flex:none}nav button::before{display:inline;margin-right:8px}}
 #cmdb{position:fixed;right:20px;bottom:calc(138px + env(safe-area-inset-bottom));width:44px;height:44px;border-radius:50%;padding:0;font-size:1.3rem;z-index:30;background:#fff;border:1px solid var(--bd);box-shadow:0 2px 8px rgba(0,0,0,.18)}
 @media(min-width:900px){#cmdb{bottom:90px}}
 .note-card a{color:var(--ac);font-weight:600}
@@ -65,7 +66,7 @@ body.xmas nav{background:#fffdfb;border-color:#f0dcd9}
 body.xmas nav button{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:.72rem}
 body.xmas nav button::before{font-size:1.2rem;line-height:1.2}
 body.xmas nav button.on{color:#c8102e}
-body.xmas nav [data-v=today]::before{content:'🎄'}body.xmas nav [data-v=tasks]::before{content:'🎁'}body.xmas nav [data-v=lists]::before{content:'🧦'}body.xmas nav [data-v=cal]::before{content:'⛄'}body.xmas nav [data-v=brief]::before{content:'🦌'}body.xmas nav [data-v=more]::before{content:'⭐'}
+body.xmas nav [data-v=today]::before{content:'🎄'}body.xmas nav [data-v=tasks]::before{content:'🎁'}body.xmas nav [data-v=lists]::before{content:'🧦'}body.xmas nav [data-v=cal]::before{content:'⛄'}body.xmas nav [data-v=brief]::before{content:'🦌'}body.xmas nav [data-v=more]::before{content:'⭐'}body.xmas nav [data-v=notes]::before{content:'📌'}
 body.xmas #fab{background:#c8102e;color:#fff;box-shadow:0 0 0 3px #f5c542,0 6px 14px rgba(0,0,0,.25)}
 body.xmas .mc.sel{background:#fdecec}body.xmas .mc.td{border-color:#c8102e;box-shadow:0 0 0 1px #c8102e}
 body.xmas .pb{background:repeating-linear-gradient(45deg,#c8102e 0 8px,#fff 8px 16px)!important;border:1px solid #c8102e}
