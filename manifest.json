@@ -1,2 +1,4 @@
-{"name":"Our Secretary","short_name":"Secretary","start_url":"./","scope":"./","display":"standalone","background_color":"#faf7f2","theme_color":"#2f5d50",
-"icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{"name":"Our Secretary","short_name":"Secretary","start_url":"./","scope":"./","display":"standalone","background_color":"#fff7f3","theme_color":"#c8102e",
+"icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}],
+"shortcuts":[{"name":"Add task","short_name":"Add","url":"./?add=1"},{"name":"Today","url":"./?v=today"},{"name":"Lists","url":"./?v=lists"},{"name":"Notes","url":"./?v=notes"}],
+"share_target":{"action":"./","method":"GET","params":{"title":"title","text":"text","url":"url"}}}
