@@ -303,7 +303,7 @@ function render0(){
   else if(k==='rd'||k==='rw')h+=reviewView(k);else if(k==='hb')h+=habitsView();else h+=briefing(k)}
  if(v==='more'){const bz=S.buzzes.slice(0,10);h+=`<h1>More</h1>
   
-  <div class="card"><b>Notifications</b><br><small style="color:var(--mu)">${pushState()}${S.pushN!=null?' · '+S.pushN+' registered device'+(S.pushN==1?'':'s'):''}</small><br><button class="p s" id="pn">Enable push on this device</button> <button class="s" id="ptest">Send test to this phone</button> <button class="s" id="tp">Send test BUZZ to partner</button></div>
+  <div class="card"><b>Notifications</b><br><small style="color:var(--mu)">${pushState()}${S.pushN!=null?' · '+S.pushN+' registered device'+(S.pushN==1?'':'s'):''}</small><br><button class="p s" id="pn">Enable push on this device</button> <button class="s" id="ptest">Send test to this phone</button> <button class="s p" id="pdoc">🩺 Check notifications</button> <button class="s" id="tp">Send test BUZZ to partner</button></div>
   <div class="card"><b>Insistence & quiet hours</b><div class="row"><select id="ins">${['gentle','persistent','insistent'].map(x=>`<option ${S.me.insistence===x?'selected':''}>${x}</option>`).join('')}</select><input type="time" id="qs" value="${(S.me.quiet_start||'22:00').slice(0,5)}"><input type="time" id="qe" value="${(S.me.quiet_end||'08:00').slice(0,5)}"><button class="s p" id="sv">Save</button></div></div>
   
   <div class="card"><b>Tools</b><br><label><small>Daily task limit</small> <input id="capi" type="number" min="2" max="15" value="${CAP()}" style="width:70px"></label><br><button class="s" id="xm">${xm()?'🎄 Christmas mode: on':'🎄 Christmas mode: off'}</button> <button class="s" id="tpl">📋 Checklist templates</button> <button class="s" id="cdm">⏳ Countdowns</button> <button class="s" id="act">🕘 Activity history</button> <button class="s" id="lang">العربية / English</button></div><div class="card"><b>🎭 Personal touch</b><br><small style="color:var(--mu)">Pick an avatar. It shows next to your name across the app.</small><div class="row" style="gap:6px;margin:8px 0">${AVS.map(a=>`<button class="s ${S.me.avatar===a?'p':''}" data-av="${a}" style="font-size:1.2rem;padding:4px 8px">${a}</button>`).join('')}</div><div class="row"><input id="dnm" class="grow" value="${esc(S.me.name)}" placeholder="Display name"><button class="s p" id="dnsv">Save name</button></div></div><div class="card"><b>⚡ One-tap add</b><br><small style="color:var(--mu)">Android: press and hold the app icon, then Add task. iPhone: in the Shortcuts app add Open URL with this link, then Add to Home Screen. Real home-screen widgets are not possible for web apps.</small><input id="qal" readonly value="${location.origin+location.pathname}?add=1" style="width:100%;margin-top:6px"><button class="s" id="qacp" style="margin-top:6px">Copy link</button></div><div class="card"><b>Backup</b><br><button class="s" id="ex">Export JSON</button> <input type="file" id="imp" accept=".json" style="display:none"><button class="s" id="impb">Import backup</button> <button class="s" id="so">Leave this device</button></div>`}
@@ -333,6 +333,7 @@ document.addEventListener('click',async e=>{const d=e.target.dataset;if(e.target
  if(i==='clri'){await sb.from('list_items').delete().eq('list_id',S.lsel).eq('done',true);await load();render()}
  if(i==='xm'){try{localStorage.setItem('xmas',xm()?'off':'on')}catch(_){}applyXmas();render()}
  if(i==='fabx')quickAdd();
+ if(i==='pdoc')pushDoctor();
  if(i==='cdm')manageCountdowns();
  if(i==='wadd'){const v=$('#wti').value.trim();if(v){const r=await sb.from('watch').insert({title:v,kind:$('#wk').value}).select();if(r.error)return toast('Run migration-11 first ('+r.error.message+')');S.fx=r.data&&r.data[0]?{id:r.data[0].id,t:'pop'}:null;await load();render()}}
  if(i==='wpick')pickWatch();
@@ -814,6 +815,33 @@ async function plEnd(e,ok){if(!pdg)return;const d=pdg;pdg=null;const hh=document
  if(ok){const items=plItems(),du=plEst(d.t);if(d.tray){const r=$('#pltl').getBoundingClientRect();if(e.clientY>=r.top&&e.clientY<=r.bottom){const s=plPlace(d.t.id,du,d.m,items);if(s==null)plToast('No room there');else await plPlan(d.t,s)}}else{const s=plPlace(d.t.id,du,d.m,items);if(s!=null)await plPlan(d.t,s);else plToast('That slot is taken')}}render()}
 document.addEventListener('pointerup',e=>plEnd(e,true));document.addEventListener('pointercancel',e=>plEnd(e,false));
 setInterval(()=>{if(S.view==='plan'&&!pdg&&!document.querySelector('dialog[open]'))render()},60000);
+
+/* ---------- notification doctor ---------- */
+const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function pushDoctor(){const dl=$('#dlg'),rows=[],draw=extra=>{$('#pd').innerHTML=rows.map(r=>`<div class="card" style="margin:6px 0;border-color:${r.ok?'var(--ac)':'var(--red)'}"><b>${r.ok?'✅':'❌'} ${esc(r.t)}</b>${r.fix?`<br><small style="color:var(--mu)">${esc(r.fix)}</small>`:''}</div>`).join('')+(extra||'')};
+ dl.innerHTML=`<div><div class="row"><h3 class="grow" style="margin:0">🩺 Notification check</h3><button type="button" class="s" data-x="close">✕</button></div><div id="pd"><small>Checking…</small></div></div>`;
+ dl.onchange=null;dl.onclick=async e=>{if(e.target.closest('[data-x=close]'))return dl.close();if(e.target.closest('#pdallow')){await Notification.requestPermission();return pushDoctor()}
+  if(e.target.closest('#pdyes'))return draw('<div class="card" style="border-color:var(--ac)">🎉 Notifications work on this phone. If BUZZ or reminders still do not arrive when the app is closed, the 2-minute schedule (schedule.sql) is not running.</div>');
+  if(e.target.closest('#pdno'))return draw('<div class="card"><b>The server sent it, but this phone did not show it.</b><br><small>Check: phone Settings → Apps → your browser (or the app icon) → Notifications is ON; battery use is not restricted; Do Not Disturb / Focus is off. On iPhone the app must be opened from its Home Screen icon.</small></div>')};
+ if(!dl.open)dl.showModal();
+ const ios=/iPhone|iPad/.test(navigator.userAgent),stand=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+ if(!('Notification'in window&&'serviceWorker'in navigator&&'PushManager'in window)){rows.push({ok:false,t:'This browser cannot receive push notifications',fix:ios?'On iPhone, add the app to the Home Screen and open it from the icon (iOS 16.4 or newer).':'Use Chrome on Android, or Chrome/Edge/Firefox on a computer.'});return draw()}
+ if(ios&&!stand){rows.push({ok:false,t:'Open the app from its Home Screen icon',fix:'In Safari tap Share, then Add to Home Screen. Open the app from the new icon and run this check again.'});return draw()}
+ rows.push({ok:true,t:'Your browser supports push'});
+ if(Notification.permission==='denied'){rows.push({ok:false,t:'Notifications are blocked for this site',fix:'Allow them in your phone or browser site settings, then run the check again.'});return draw()}
+ if(Notification.permission!=='granted'){rows.push({ok:false,t:'Permission has not been given yet'});return draw('<button type="button" class="p" id="pdallow">Allow notifications</button>')}
+ rows.push({ok:true,t:'Notifications are allowed'});
+ if(!CFG.VAPID_PUBLIC||/YOUR/.test(CFG.VAPID_PUBLIC)){rows.push({ok:false,t:'config.js has no VAPID key',fix:'Put the public key in config.js and upload it to GitHub.'});return draw()}
+ try{const reg=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;rows.push({ok:true,t:'The background service is running'});draw();
+  let sub=await reg.pushManager.getSubscription();const k=CFG.VAPID_PUBLIC.replace(/-/g,'+').replace(/_/g,'/'),raw=atob(k+'='.repeat((4-k.length%4)%4)),key=Uint8Array.from(raw,c=>c.charCodeAt(0));
+  if(sub&&sub.options&&sub.options.applicationServerKey&&b64u(sub.options.applicationServerKey)!==CFG.VAPID_PUBLIC.replace(/=+$/,'')){await sub.unsubscribe();sub=null}
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  const up=await sb.from('push_subs').upsert({endpoint:sub.endpoint,sub:sub.toJSON()});if(up.error){rows.push({ok:false,t:'Could not save this device',fix:up.error.message});return draw()}
+  rows.push({ok:true,t:'This device is registered ('+new URL(sub.endpoint).host+')'});draw()}catch(err){rows.push({ok:false,t:'Could not register this device',fix:String(err.message||err)});return draw()}
+ const f=await sb.functions.invoke('send-reminders',{body:{test:S.me.id}});
+ if(f.error){rows.push({ok:false,t:'The reminder function did not answer',fix:'In Supabase, Edge Functions: it must be named send-reminders, deployed, with "Verify JWT" turned OFF. Details: '+(f.error.message||'')});return draw()}
+ const d=f.data;if(d&&typeof d==='object'){if(!d.devices){rows.push({ok:false,t:'The server sees no devices for you',fix:'Close this and run the check again.'});return draw()}const bad=(d.results||[]).filter(r=>!r.ok);if(bad.length){rows.push({ok:false,t:'The server could not deliver to '+bad.length+' device'+(bad.length>1?'s':''),fix:bad.map(x=>(x.host||'')+' '+(x.status||'')+' '+(x.msg||'')).join(' | ')+(bad.some(x=>[401,403].includes(x.status))?'  → The VAPID keys in Supabase Secrets must be the same pair as the public key in config.js.':'')});return draw()}rows.push({ok:true,t:'The server sent a test to '+d.devices+' device'+(d.devices>1?'s':'')})}else rows.push({ok:true,t:'The server answered (update the function to see per-device results)'});
+ draw('<div class="card"><b>Did a notification just arrive on this phone?</b><div class="row" style="margin-top:8px"><button type="button" class="p" id="pdyes">Yes</button><button type="button" id="pdno">No</button></div></div>')}
 const fresh=()=>{if(S.me&&!S.partner&&!document.hidden)load().then(render)};setInterval(fresh,15000);document.addEventListener('visibilitychange',fresh);
 addEventListener('error',e=>fatal(e.error||e.message));addEventListener('unhandledrejection',e=>fatal(e.reason));
 boot();
