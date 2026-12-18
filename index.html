@@ -158,9 +158,10 @@ async function log(task_id,action){await sb.from('activity').insert({task_id,act
 async function boot0(){
  let{data:{session}}=await sb.auth.getSession();
  if(!session){const r=await sb.auth.signInAnonymously();if(r.error){$('#app').innerHTML='<div class="card">Could not start: '+esc(r.error.message)+'<br>Enable anonymous sign-ins in Supabase (see README).</div>';return}session=r.data.session}
- const{data:me,error:pe}=await sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle();
- if(pe)throw new Error('Reading profile failed: '+pe.message);
- if(!me)return joinUI();
+ let me=null;const rp=await sb.rpc('my_profile');
+ if(!rp.error)me=(Array.isArray(rp.data)?rp.data[0]:rp.data)||null;
+ else{const q=await sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle();if(q.error)throw new Error('Reading profile failed: '+q.error.message);me=q.data}
+ if(!me||!me.id)return joinUI();
  S.me=me;await load();subscribeRT();registerSW();render();handleLaunch();
 }
 async function boot(){try{await boot0()}catch(e){fatal(e)}}
